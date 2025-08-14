@@ -1,0 +1,1207 @@
+openapi: 3.1.1
+info:
+  title: ASD Platform API
+  version: 2.0.0
+  description: |
+    # ASD Professional Education Platform API
+
+    Modern, unified API with comprehensive OpenAPI documentation for the Autism Spectrum Disorder (ASD) professional education and collaboration platform.
+
+    ## Features
+    - **Type-safe**: Complete TypeScript validation with Zod
+    - **Auto-generated docs**: Living documentation that stays in sync
+    - **Authentication**: Better Auth cookie-based sessions
+    - **Real-time**: SSE integration for live features
+    - **Multi-tenant**: Organization-based access control
+
+    ## Authentication
+    This API uses cookie-based authentication powered by Better Auth.
+    All protected endpoints require a valid session cookie.
+
+    ## Base URL
+    - **Development**: http://localhost:8082
+    - **Production**: https://api.agent-behavior.com
+  contact:
+    name: ASD Platform Team
+    email: support@agent-behavior.com
+    url: https://agent-behavior.com/contact
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8082
+    description: Development
+  - url: https://api.agent-behavior.com
+    description: Production
+
+tags:
+  - name: System
+    description: System health and utilities
+  - name: Authentication
+    description: User authentication (Better Auth)
+  - name: Profile
+    description: User profile management
+  - name: Organizations
+    description: Organization collaboration
+  - name: Chat
+    description: Real-time messaging system
+  - name: Files
+    description: File upload and management
+  - name: Functions
+    description: AI analysis services
+  - name: Collaboration
+    description: Professional collaboration services
+  - name: Matching
+    description: Service matching and recommendations
+  - name: SSE
+    description: Server-Sent Events for real-time updates
+
+paths:
+  # System Health Endpoints
+  /:
+    get:
+      tags:
+        - System
+      summary: API Information
+      description: Get basic API information and status
+      responses:
+        '200':
+          description: API information retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "ASD Backend API is running"
+                  data:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        example: "ASD Platform API"
+                      version:
+                        type: string
+                        example: "2.0.0"
+                      environment:
+                        type: string
+                        example: "development"
+                      timestamp:
+                        type: string
+                        format: date-time
+                      features:
+                        type: object
+                      architecture:
+                        type: object
+
+  /health:
+    get:
+      tags:
+        - System
+      summary: Health Check
+      description: Get comprehensive system health status
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, unhealthy]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  uptime:
+                    type: number
+                  version:
+                    type: string
+                  environment:
+                    type: string
+                  services:
+                    type: object
+                    properties:
+                      database:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                      auth:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                      cache:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+        '503':
+          description: System is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # Better Auth Endpoints (Auto-generated)
+  /api/auth/sign-in:
+    post:
+      tags:
+        - Authentication
+      summary: Sign In
+      description: Authenticate user with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "user@example.com"
+                password:
+                  type: string
+                  example: "password123"
+              required:
+                - email
+                - password
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSuccessResponse'
+        '400':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/sign-up:
+    post:
+      tags:
+        - Authentication
+      summary: Sign Up
+      description: Register a new user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: "John Doe"
+                email:
+                  type: string
+                  format: email
+                  example: "user@example.com"
+                password:
+                  type: string
+                  example: "password123"
+                role:
+                  type: string
+                  enum: [parent, teacher, supervisor, admin]
+                  example: "parent"
+              required:
+                - name
+                - email
+                - password
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSuccessResponse'
+        '400':
+          description: Registration failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/session:
+    get:
+      tags:
+        - Authentication
+      summary: Get Session
+      description: Get current user session information
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Session information retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/sign-out:
+    post:
+      tags:
+        - Authentication
+      summary: Sign Out
+      description: End current user session
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Sign out successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # Chat Endpoints
+  /api/v1/chat/:
+    get:
+      tags:
+        - Chat
+      summary: Get User Chats
+      description: Retrieve list of chats for authenticated user
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: Page number
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Items per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: type
+          in: query
+          description: Filter by chat type
+          schema:
+            type: string
+            enum: [direct, group, system_notification]
+      responses:
+        '200':
+          description: Chat list retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/ChatListResponse'
+                  timestamp:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Chat
+      summary: Create Chat
+      description: Create a new chat session
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChatRequest'
+      responses:
+        '201':
+          description: Chat created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/ChatResponse'
+                  timestamp:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/chat/{chatId}:
+    get:
+      tags:
+        - Chat
+      summary: Get Chat Details
+      description: Retrieve detailed information about a specific chat
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          description: Chat ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Chat details retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/ChatResponse'
+                  timestamp:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/chat/{chatId}/context:
+    get:
+      tags:
+        - Chat
+      summary: Get Enhanced Chat Context
+      description: Retrieve chat context with AI memory enhancement
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          description: Chat ID
+          schema:
+            type: string
+            format: uuid
+        - name: userRole
+          in: query
+          description: User role for context
+          schema:
+            type: string
+        - name: runId
+          in: query
+          description: Run ID for tracking
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chat context retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/ChatContextResponse'
+                  timestamp:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # File Management Endpoints
+  /api/v1/files/upload:
+    post:
+      tags:
+        - Files
+      summary: Upload File
+      description: Upload a file to Alibaba Cloud OSS
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                category:
+                  type: string
+                  example: "multimodal-image"
+                description:
+                  type: string
+                  example: "Child behavior analysis image"
+              required:
+                - file
+                - category
+      responses:
+        '200':
+          description: File uploaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/FileUploadResponse'
+                  message:
+                    type: string
+                    example: "File uploaded successfully"
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # AI Functions Endpoints
+  /api/v1/functions/analyses:
+    get:
+      tags:
+        - Functions
+      summary: List All Analyses
+      description: Retrieve list of AI analyses
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [scale, multimodal]
+        - name: childProfileId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: dateFrom
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: dateTo
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Analyses retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/AnalysisListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # Profile Management
+  /api/v1/profile/basic:
+    get:
+      tags:
+        - Profile
+      summary: Get Basic Profile
+      description: Retrieve user's basic profile information
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    put:
+      tags:
+        - Profile
+      summary: Update Basic Profile
+      description: Update user's basic profile information
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # Collaboration Endpoints
+  /api/v1/collaboration/courses:
+    get:
+      tags:
+        - Collaboration
+      summary: Get Courses
+      description: Retrieve collaboration courses
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Courses retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Course'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: Better Auth session cookie
+
+  schemas:
+    # Common Response Schemas
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Operation successful"
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - success
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: "ERROR_CODE"
+        message:
+          type: string
+          example: "Error description"
+        timestamp:
+          type: string
+          format: date-time
+        details:
+          type: object
+          description: Additional error details
+      required:
+        - success
+        - error
+        - message
+
+    # Authentication Schemas
+    AuthSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+            session:
+              $ref: '#/components/schemas/Session'
+        timestamp:
+          type: string
+          format: date-time
+
+    SessionResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        session:
+          $ref: '#/components/schemas/Session'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        emailVerified:
+          type: boolean
+        image:
+          type: string
+          format: uri
+          nullable: true
+        role:
+          type: string
+          enum: [parent, teacher, supervisor, admin]
+          nullable: true
+        professionalCertificationStatus:
+          type: string
+          enum: [NONE, PENDING, APPROVED, REJECTED]
+          default: NONE
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        activeOrganizationId:
+          type: string
+          format: uuid
+          nullable: true
+
+    # Chat Schemas
+    CreateChatRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [direct, group, system_notification]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 1000
+        participants:
+          type: array
+          items:
+            type: string
+            format: uuid
+        metadata:
+          type: object
+          additionalProperties: true
+      required:
+        - type
+
+    ChatResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [direct, group, system_notification]
+        title:
+          type: string
+        description:
+          type: string
+        metadata:
+          type: object
+        createdBy:
+          type: string
+          format: uuid
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatParticipant'
+        lastMessage:
+          $ref: '#/components/schemas/MessageInfo'
+          nullable: true
+        messageCount:
+          type: integer
+        participantCount:
+          type: integer
+        userPermission:
+          type: string
+          enum: [admin, member, readonly, none]
+
+    ChatParticipant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            image:
+              type: string
+              format: uri
+              nullable: true
+        role:
+          type: string
+          enum: [admin, member, readonly]
+        joinedAt:
+          type: string
+          format: date-time
+        isMuted:
+          type: boolean
+        lastReadAt:
+          type: string
+          format: date-time
+
+    MessageInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        content:
+          type: string
+        messageType:
+          type: string
+          enum: [text, image, file, system]
+        sender:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            image:
+              type: string
+              format: uri
+              nullable: true
+        sentAt:
+          type: string
+          format: date-time
+
+    ChatListResponse:
+      type: object
+      properties:
+        chats:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatResponse'
+        pagination:
+          $ref: '#/components/schemas/PaginationInfo'
+
+    ChatContextResponse:
+      type: object
+      properties:
+        chatHistory:
+          type: array
+          items:
+            type: object
+        memoryContext:
+          type: object
+          properties:
+            enhanced:
+              type: boolean
+            memoriesUsed:
+              type: integer
+            contextPrompt:
+              type: string
+
+    # File Schemas
+    FileUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        ossUrl:
+          type: string
+          format: uri
+        fileSize:
+          type: integer
+        fileType:
+          type: string
+
+    # Profile Schemas
+    UserProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        image:
+          type: string
+          format: uri
+          nullable: true
+        role:
+          type: string
+          enum: [parent, teacher, supervisor, admin]
+        professionalCertificationStatus:
+          type: string
+          enum: [NONE, PENDING, APPROVED, REJECTED]
+        childProfile:
+          $ref: '#/components/schemas/ChildProfile'
+          nullable: true
+        professionalBasicInfo:
+          $ref: '#/components/schemas/ProfessionalBasicInfo'
+          nullable: true
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        image:
+          type: string
+          format: uri
+
+    ChildProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        childName:
+          type: string
+        birthDate:
+          type: string
+          format: date
+        gender:
+          type: string
+        ageInMonths:
+          type: integer
+        socialInteractionLevel:
+          type: string
+        motorSkillsLevel:
+          type: string
+        cognitiveLevel:
+          type: string
+        communicationLevel:
+          type: string
+        selfCareLevel:
+          type: string
+        developmentAssessmentDate:
+          type: string
+          format: date
+
+    ProfessionalBasicInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        publicName:
+          type: string
+        phoneNumber:
+          type: string
+        workUnit:
+          type: string
+        experienceYears:
+          type: integer
+
+    # Analysis Schemas
+    AnalysisListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalysisItem'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        hasMore:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/AnalysisSummary'
+
+    AnalysisItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [scale, multimodal]
+        childProfile:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        analysisDate:
+          type: string
+          format: date-time
+        riskLevel:
+          type: string
+          enum: [low, moderate, high]
+        status:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        analysisSubtype:
+          type: string
+        fileUrl:
+          type: string
+          format: uri
+        completedAt:
+          type: string
+          format: date-time
+
+    AnalysisSummary:
+      type: object
+      properties:
+        totalCount:
+          type: integer
+        typeBreakdown:
+          type: object
+          properties:
+            scale:
+              type: integer
+            multimodal:
+              type: integer
+        riskBreakdown:
+          type: object
+          properties:
+            low:
+              type: integer
+            moderate:
+              type: integer
+            high:
+              type: integer
+
+    # Collaboration Schemas
+    Course:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        instructor:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        price:
+          type: number
+          format: decimal
+        duration:
+          type: integer
+        status:
+          type: string
+          enum: [active, inactive, draft]
+
+    # Common Schemas
+    PaginationInfo:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        pages:
+          type: integer
+
+  responses:
+    BadRequestError:
+      description: Bad Request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: "BAD_REQUEST"
+            message: "Invalid request data"
+            timestamp: "2024-01-01T00:00:00.000Z"
+
+    UnauthorizedError:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: "AUTH_ERROR"
+            message: "Authentication required"
+            timestamp: "2024-01-01T00:00:00.000Z"
+
+    ForbiddenError:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: "FORBIDDEN"
+            message: "Access denied"
+            timestamp: "2024-01-01T00:00:00.000Z"
+
+    NotFoundError:
+      description: Not Found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: "NOT_FOUND"
+            message: "Resource not found"
+            timestamp: "2024-01-01T00:00:00.000Z"
+
+    InternalServerError:
+      description: Internal Server Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: "INTERNAL_ERROR"
+            message: "An unexpected error occurred"
+            timestamp: "2024-01-01T00:00:00.000Z"
+
+security:
+  - cookieAuth: []

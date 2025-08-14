@@ -1,0 +1,140 @@
+config:
+  target: 'http://localhost:3000'
+  phases:
+    # Warm-up phase
+    - duration: 30
+      arrivalRate: 5
+      name: "Warm-up phase"
+    # Ramp-up phase  
+    - duration: 60
+      arrivalRate: 10
+      rampTo: 50
+      name: "Ramp-up phase"
+    # Sustained load phase (500+ concurrent users)
+    - duration: 300
+      arrivalRate: 100
+      name: "Sustained high load phase"
+    # Peak load phase
+    - duration: 120
+      arrivalRate: 150
+      name: "Peak load phase"
+    # Cool-down phase
+    - duration: 60
+      arrivalRate: 150
+      rampTo: 10
+      name: "Cool-down phase"
+  defaults:
+    headers:
+      Content-Type: 'application/json'
+  processor: './artillery-processor.js'
+  plugins:
+    metrics-by-endpoint:
+      useOnlyRequestNames: true
+  engines:
+    http:
+      timeout: 10000
+      pool: 50
+
+scenarios:
+  - name: "Consultation Workflow Load Test"
+    weight: 40
+    flow:
+      - function: "setAuthToken"
+      - post:
+          url: "/api/v1/collaboration/consultations"
+          name: "Create Consultation"
+          json:
+            title: "Load Test Consultation {{ $randomString() }}"
+            description: "Performance testing consultation"
+            organizationId: "{{ organizationId }}"
+            professionalId: "{{ professionalId }}"
+            scheduledAt: "{{ $randomFutureDate() }}"
+          capture:
+            - json: "$.id"
+              as: "consultationId"
+      - get:
+          url: "/api/v1/collaboration/consultations/{{ consultationId }}"
+          name: "Get Consultation Details"
+      - put:
+          url: "/api/v1/collaboration/consultations/{{ consultationId }}"
+          name: "Update Consultation"
+          json:
+            status: "in_progress"
+
+  - name: "Assessment Creation Load Test"
+    weight: 30
+    flow:
+      - function: "setAuthToken"
+      - post:
+          url: "/api/v1/collaboration/assessments"
+          name: "Create Assessment"
+          json:
+            consultationId: "{{ $randomInt(1, 1000) }}"
+            templateType: "comprehensive"
+            clientAge: "{{ $randomInt(18, 65) }}"
+            priority: "normal"
+          capture:
+            - json: "$.id"
+              as: "assessmentId"
+      - get:
+          url: "/api/v1/collaboration/assessments/{{ assessmentId }}"
+          name: "Get Assessment Details"
+      - post:
+          url: "/api/v1/collaboration/assessments/{{ assessmentId }}/report"
+          name: "Generate Assessment Report"
+
+  - name: "Project Management Load Test"
+    weight: 20
+    flow:
+      - function: "setAuthToken"
+      - post:
+          url: "/api/v1/collaboration/projects"
+          name: "Create Project"
+          json:
+            name: "Load Test Project {{ $randomString() }}"
+            assessmentId: "{{ $randomInt(1, 500) }}"
+            organizationId: "{{ organizationId }}"
+          capture:
+            - json: "$.id"
+              as: "projectId"
+      - get:
+          url: "/api/v1/collaboration/projects/{{ projectId }}"
+          name: "Get Project Details"
+      - post:
+          url: "/api/v1/collaboration/projects/{{ projectId }}/milestones"
+          name: "Create Project Milestone"
+          json:
+            title: "Milestone {{ $randomInt(1, 10) }}"
+            description: "Load test milestone"
+            dueDate: "{{ $randomFutureDate() }}"
+
+  - name: "Contract Management Load Test"
+    weight: 10
+    flow:
+      - function: "setAuthToken"
+      - post:
+          url: "/api/v1/collaboration/contracts"
+          name: "Create Contract"
+          json:
+            projectId: "{{ $randomInt(1, 300) }}"
+            templateType: "standard"
+            terms:
+              duration: "6 months"
+              budget: "{{ $randomInt(5000, 50000) }}"
+          capture:
+            - json: "$.id"
+              as: "contractId"
+      - get:
+          url: "/api/v1/collaboration/contracts/{{ contractId }}"
+          name: "Get Contract Details"
+      - post:
+          url: "/api/v1/collaboration/contracts/{{ contractId }}/sign"
+          name: "Sign Contract"
+
+before:
+  flow:
+    - function: "setupTestEnvironment"
+
+after:
+  flow:
+    - function: "cleanupTestEnvironment"

@@ -1,0 +1,183 @@
+name: Environment Setup
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        description: 'Environment to setup (development, staging, production)'
+      node-version:
+        required: false
+        type: string
+        default: '20'
+        description: 'Node.js version to use'
+
+jobs:
+  setup-environment:
+    name: 'Setup ${{ inputs.environment }} Environment'
+    runs-on: ubuntu-latest
+    outputs:
+      database-url: ${{ steps.env-vars.outputs.database-url }}
+      redis-url: ${{ steps.env-vars.outputs.redis-url }}
+      frontend-url: ${{ steps.env-vars.outputs.frontend-url }}
+      backend-url: ${{ steps.env-vars.outputs.backend-url }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: 'npm'
+
+      - name: Set environment variables
+        id: env-vars
+        run: |
+          case "${{ inputs.environment }}" in
+            "development"|"test")
+              echo "database-url=postgresql://postgres:test_password@localhost:5432/asd_test" >> $GITHUB_OUTPUT
+              echo "redis-url=redis://localhost:6379/1" >> $GITHUB_OUTPUT
+              echo "frontend-url=http://localhost:5173" >> $GITHUB_OUTPUT
+              echo "backend-url=http://localhost:8083" >> $GITHUB_OUTPUT
+              ;;
+            "staging")
+              echo "database-url=${{ secrets.STAGING_DATABASE_URL }}" >> $GITHUB_OUTPUT
+              echo "redis-url=${{ secrets.STAGING_REDIS_URL }}" >> $GITHUB_OUTPUT
+              echo "frontend-url=${{ secrets.STAGING_FRONTEND_URL }}" >> $GITHUB_OUTPUT
+              echo "backend-url=${{ secrets.STAGING_BACKEND_URL }}" >> $GITHUB_OUTPUT
+              ;;
+            "production")
+              echo "database-url=${{ secrets.PRODUCTION_DATABASE_URL }}" >> $GITHUB_OUTPUT
+              echo "redis-url=${{ secrets.PRODUCTION_REDIS_URL }}" >> $GITHUB_OUTPUT
+              echo "frontend-url=${{ secrets.PRODUCTION_FRONTEND_URL }}" >> $GITHUB_OUTPUT
+              echo "backend-url=${{ secrets.PRODUCTION_BACKEND_URL }}" >> $GITHUB_OUTPUT
+              ;;
+            *)
+              echo "Unknown environment: ${{ inputs.environment }}"
+              exit 1
+              ;;
+          esac
+
+      - name: Create environment file
+        run: |
+          cat > .env << EOF
+          NODE_ENV=${{ inputs.environment }}
+          DATABASE_URL=${{ steps.env-vars.outputs.database-url }}
+          REDIS_URL=${{ steps.env-vars.outputs.redis-url }}
+          FRONTEND_URL=${{ steps.env-vars.outputs.frontend-url }}
+          BACKEND_URL=${{ steps.env-vars.outputs.backend-url }}
+          
+          # Test-specific configurations
+          MOCK_EXTERNAL_SERVICES=true
+          SKIP_EMAIL_VERIFICATION=true
+          LOG_LEVEL=error
+          ENABLE_PERFORMANCE_MONITORING=false
+          
+          # Better Auth test configuration
+          BETTER_AUTH_SECRET=test_FA4NarITvxTUUpBSavTeX6OjuLL34HAC_test
+          BETTER_AUTH_URL=${{ steps.env-vars.outputs.backend-url }}
+          
+          # AI Services (mocked for tests)
+          OPENAI_API_KEY=test-key
+          OPENAI_BASE_URL=http://localhost:3001/mock
+          AI_CHAT_MODEL=gpt-4o-mock
+          AI_SCALE_ANALYSIS_MODEL=gpt-4o-mock
+          AI_DSM_ANALYSIS_MODEL=gpt-4o-mock
+          AI_EMBEDDINGS_MODEL=text-embedding-3-small-mock
+          
+          # CopilotKit test configuration
+          COPILOT_PERSISTENCE_ENABLED=false
+          COPILOT_MEMORY_ENABLED=false
+          OPENAI_MODEL=gpt-4o-mock
+          
+          # Mem0 test configuration (disabled)
+          MEM0_ENABLED=false
+          QDRANT_HOST=localhost
+          QDRANT_PORT=6334
+          QDRANT_URL=http://localhost:6334
+          
+          # Email configuration (mock for tests)
+          EMAIL_PROVIDER=mock
+          EMAIL_FROM=test@asd-platform.com
+          
+          EOF
+
+      - name: Upload environment file
+        uses: actions/upload-artifact@v4
+        with:
+          name: environment-${{ inputs.environment }}
+          path: .env
+          retention-days: 1
+
+  validate-environment:
+    name: 'Validate Environment Configuration'
+    runs-on: ubuntu-latest
+    needs: setup-environment
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download environment file
+        uses: actions/download-artifact@v4
+        with:
+          name: environment-${{ inputs.environment }}
+
+      - name: Validate environment variables
+        run: |
+          source .env
+          
+          # Check required variables
+          if [ -z "$DATABASE_URL" ]; then
+            echo "ERROR: DATABASE_URL is not set"
+            exit 1
+          fi
+          
+          if [ -z "$REDIS_URL" ]; then
+            echo "ERROR: REDIS_URL is not set"
+            exit 1
+          fi
+          
+          if [ -z "$FRONTEND_URL" ]; then
+            echo "ERROR: FRONTEND_URL is not set"
+            exit 1
+          fi
+          
+          if [ -z "$BACKEND_URL" ]; then
+            echo "ERROR: BACKEND_URL is not set"
+            exit 1
+          fi
+          
+          echo "✅ All required environment variables are set"
+          
+          # Validate URL formats
+          if [[ ! "$DATABASE_URL" =~ ^postgresql:// ]]; then
+            echo "ERROR: DATABASE_URL must start with postgresql://"
+            exit 1
+          fi
+          
+          if [[ ! "$REDIS_URL" =~ ^redis:// ]]; then
+            echo "ERROR: REDIS_URL must start with redis://"
+            exit 1
+          fi
+          
+          echo "✅ Environment variable formats are valid"
+
+      - name: Test database connection format
+        run: |
+          source .env
+          
+          # Extract database name from URL
+          DB_NAME=$(echo $DATABASE_URL | sed 's/.*\///')
+          
+          if [ "${{ inputs.environment }}" = "test" ] || [ "${{ inputs.environment }}" = "development" ]; then
+            if [ "$DB_NAME" != "asd_test" ]; then
+              echo "ERROR: Test environment should use asd_test database, got: $DB_NAME"
+              exit 1
+            fi
+          fi
+          
+          echo "✅ Database configuration is valid for ${{ inputs.environment }} environment"

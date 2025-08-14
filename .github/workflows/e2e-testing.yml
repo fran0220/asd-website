@@ -1,0 +1,454 @@
+name: End-to-End Testing Suite
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Run nightly at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      test_suite:
+        description: 'Test suite to run'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - consultation
+          - auth
+          - collaboration
+          - contracts
+          - performance
+      browser:
+        description: 'Browser to test'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - chromium
+          - firefox
+          - webkit
+
+env:
+  NODE_VERSION: '18'
+  PNPM_VERSION: '8'
+
+jobs:
+  test-setup:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Set test matrix
+        id: set-matrix
+        run: |
+          if [ "${{ github.event.inputs.browser }}" = "all" ] || [ -z "${{ github.event.inputs.browser }}" ]; then
+            echo "matrix=[\"chromium\", \"firefox\", \"webkit\"]" >> $GITHUB_OUTPUT
+          else
+            echo "matrix=[\"${{ github.event.inputs.browser }}\"]" >> $GITHUB_OUTPUT
+          fi
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_USER: testuser
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install backend dependencies
+        working-directory: ./asd-backend
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup test environment
+        working-directory: ./asd-backend
+        run: |
+          cp .env.example .env.test
+          echo "DATABASE_URL=postgresql://testuser:testpassword@localhost:5432/testdb" >> .env.test
+          echo "REDIS_URL=redis://localhost:6379" >> .env.test
+          echo "NODE_ENV=test" >> .env.test
+
+      - name: Run database migrations
+        working-directory: ./asd-backend
+        run: |
+          pnpm db:generate
+          pnpm db:migrate
+
+      - name: Run backend E2E API tests
+        working-directory: ./asd-backend
+        run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb
+          REDIS_URL: redis://localhost:6379
+          NODE_ENV: test
+
+      - name: Upload backend test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-results
+          path: |
+            asd-backend/tests/e2e/reports/
+            asd-backend/coverage/
+          retention-days: 7
+
+  frontend-e2e-tests:
+    needs: [test-setup, backend-tests]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJson(needs.test-setup.outputs.matrix) }}
+        shard: [1, 2, 3, 4]
+    
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_USER: testuser
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          cd asd-backend && pnpm install --frozen-lockfile
+          cd ../asd-frontend && pnpm install --frozen-lockfile
+
+      - name: Setup test environment
+        run: |
+          cd asd-backend
+          cp .env.example .env.test
+          echo "DATABASE_URL=postgresql://testuser:testpassword@localhost:5432/testdb" >> .env.test
+          echo "REDIS_URL=redis://localhost:6379" >> .env.test
+          echo "NODE_ENV=test" >> .env.test
+          echo "PORT=3001" >> .env.test
+
+      - name: Setup database
+        working-directory: ./asd-backend
+        run: |
+          pnpm db:generate
+          pnpm db:migrate
+          pnpm db:seed
+
+      - name: Build frontend
+        working-directory: ./asd-frontend
+        run: pnpm build
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Start backend server
+        working-directory: ./asd-backend
+        run: |
+          pnpm dev &
+          sleep 30
+        env:
+          DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb
+          REDIS_URL: redis://localhost:6379
+          NODE_ENV: test
+
+      - name: Start frontend server
+        working-directory: ./asd-frontend
+        run: |
+          pnpm preview &
+          sleep 15
+
+      - name: Wait for servers
+        run: |
+          npx wait-on http://localhost:3001/health
+          npx wait-on http://localhost:4173
+
+      - name: Run E2E tests
+        run: |
+          if [ "${{ github.event.inputs.test_suite }}" = "consultation" ]; then
+            npx playwright test tests/e2e/workflows/consultation-workflow.e2e.test.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+          elif [ "${{ github.event.inputs.test_suite }}" = "auth" ]; then
+            npx playwright test tests/e2e/workflows/auth-organization.e2e.test.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+          elif [ "${{ github.event.inputs.test_suite }}" = "collaboration" ]; then
+            npx playwright test tests/e2e/workflows/project-collaboration.e2e.test.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+          elif [ "${{ github.event.inputs.test_suite }}" = "contracts" ]; then
+            npx playwright test tests/e2e/workflows/contract-payment.e2e.test.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+          elif [ "${{ github.event.inputs.test_suite }}" = "performance" ]; then
+            npx playwright test tests/e2e/workflows/cross-browser-compatibility.e2e.test.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+          else
+            npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+          fi
+        env:
+          TEST_BASE_URL: http://localhost:4173
+          TEST_API_URL: http://localhost:3001
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results-${{ matrix.browser }}-${{ matrix.shard }}
+          path: |
+            tests/e2e/reports/
+            tests/e2e/test-results/
+          retention-days: 7
+
+      - name: Upload trace files
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-traces-${{ matrix.browser }}-${{ matrix.shard }}
+          path: tests/e2e/test-results/**/trace.zip
+          retention-days: 7
+
+  performance-tests:
+    needs: [backend-tests]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event.inputs.test_suite == 'performance' || github.event.inputs.test_suite == 'all'
+    
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_USER: testuser
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          cd asd-backend && pnpm install --frozen-lockfile
+
+      - name: Setup test environment
+        working-directory: ./asd-backend
+        run: |
+          cp .env.example .env.test
+          echo "DATABASE_URL=postgresql://testuser:testpassword@localhost:5432/testdb" >> .env.test
+          echo "REDIS_URL=redis://localhost:6379" >> .env.test
+
+      - name: Setup database
+        working-directory: ./asd-backend
+        run: |
+          pnpm db:generate
+          pnpm db:migrate
+
+      - name: Run performance benchmarks
+        working-directory: ./asd-backend
+        run: pnpm perf:cli
+        env:
+          DATABASE_URL: postgresql://testuser:testpassword@localhost:5432/testdb
+          REDIS_URL: redis://localhost:6379
+
+      - name: Upload performance results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-results
+          path: |
+            asd-backend/performance-results/
+            asd-backend/performance-baselines/
+          retention-days: 30
+
+  test-results-summary:
+    needs: [frontend-e2e-tests, performance-tests]
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all test artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: test-artifacts
+
+      - name: Merge test results
+        run: |
+          mkdir -p merged-results
+          find test-artifacts -name "*.xml" -exec cp {} merged-results/ \;
+          find test-artifacts -name "*.json" -exec cp {} merged-results/ \;
+
+      - name: Generate test summary
+        run: |
+          echo "# E2E Test Results Summary" > test-summary.md
+          echo "" >> test-summary.md
+          echo "## Test Execution Details" >> test-summary.md
+          echo "- **Workflow**: ${{ github.workflow }}" >> test-summary.md
+          echo "- **Trigger**: ${{ github.event_name }}" >> test-summary.md
+          echo "- **Branch**: ${{ github.ref_name }}" >> test-summary.md
+          echo "- **Commit**: ${{ github.sha }}" >> test-summary.md
+          echo "" >> test-summary.md
+          
+          # Count test files
+          TEST_COUNT=$(find test-artifacts -name "*.xml" | wc -l)
+          echo "- **Total Test Suites**: $TEST_COUNT" >> test-summary.md
+          
+          # Check for failures
+          if grep -r "failure" test-artifacts/ > /dev/null 2>&1; then
+            echo "- **Status**: ❌ Some tests failed" >> test-summary.md
+          else
+            echo "- **Status**: ✅ All tests passed" >> test-summary.md
+          fi
+
+      - name: Comment PR with results
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = fs.readFileSync('test-summary.md', 'utf8');
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: summary
+            });
+
+      - name: Set job status
+        run: |
+          if grep -r "failure" test-artifacts/ > /dev/null 2>&1; then
+            echo "Tests failed"
+            exit 1
+          else
+            echo "All tests passed"
+          fi
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run security scan
+        working-directory: ./asd-backend
+        run: |
+          npm audit --audit-level moderate
+          
+      - name: Run Snyk security scan
+        uses: snyk/actions/node@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --severity-threshold=medium
+          command: test
+
+  deployment-readiness:
+    needs: [frontend-e2e-tests, performance-tests, security-scan]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    
+    steps:
+      - name: Check test results
+        run: |
+          echo "All E2E tests passed successfully"
+          echo "Performance benchmarks completed"
+          echo "Security scan passed"
+          echo "🚀 Ready for deployment!"
+
+      - name: Trigger deployment
+        if: success()
+        run: |
+          echo "Deployment would be triggered here"
+          # In a real scenario, this would trigger your deployment pipeline

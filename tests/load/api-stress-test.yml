@@ -1,0 +1,199 @@
+config:
+  target: 'http://localhost:3000'
+  phases:
+    # API endpoint discovery
+    - duration: 30
+      arrivalRate: 10
+      name: "Endpoint warm-up"
+    # Stress testing ramp-up
+    - duration: 120
+      arrivalRate: 50
+      rampTo: 150
+      name: "Stress test ramp-up"
+    # Peak stress load
+    - duration: 300
+      arrivalRate: 200
+      name: "Peak stress load"
+    # Sustained high load
+    - duration: 180
+      arrivalRate: 175
+      name: "Sustained stress load"
+    # Recovery testing
+    - duration: 60
+      arrivalRate: 175
+      rampTo: 20
+      name: "Load recovery testing"
+  processor: './artillery-processor.js'
+  engines:
+    http:
+      timeout: 20000
+      pool: 300
+
+scenarios:
+  - name: "Consultation API Stress Test"
+    weight: 25
+    flow:
+      - function: "setAuthToken"
+      # GET endpoints stress
+      - get:
+          url: "/api/v1/collaboration/consultations"
+          name: "List Consultations Stress"
+          qs:
+            limit: "{{ $randomInt(1, 100) }}"
+            offset: "{{ $randomInt(0, 1000) }}"
+      - get:
+          url: "/api/v1/collaboration/consultations/{{ $randomInt(1, 500) }}"
+          name: "Get Consultation Details Stress"
+      # POST endpoints stress
+      - post:
+          url: "/api/v1/collaboration/consultations"
+          name: "Create Consultation Stress"
+          json:
+            title: "Stress Test {{ $randomString() }}"
+            organizationId: "{{ organizationId }}"
+            professionalId: "{{ professionalId }}"
+            scheduledAt: "{{ $randomFutureDate() }}"
+          capture:
+            - json: "$.id"
+              as: "newConsultationId"
+      # PUT endpoints stress
+      - put:
+          url: "/api/v1/collaboration/consultations/{{ newConsultationId }}"
+          name: "Update Consultation Stress"
+          json:
+            status: "{{ ['scheduled', 'in_progress', 'completed'][randomInt(0, 2)] }}"
+
+  - name: "Assessment API Stress Test"
+    weight: 25
+    flow:
+      - function: "setAuthToken"
+      # Complex assessment creation with media
+      - post:
+          url: "/api/v1/collaboration/assessments"
+          name: "Create Complex Assessment"
+          json:
+            consultationId: "{{ $randomInt(1, 1000) }}"
+            templateType: "comprehensive"
+            clientAge: "{{ $randomInt(3, 65) }}"
+            assessmentData: {
+              "behaviorObservations": "{{ $randomString(50) }}",
+              "parentReports": "{{ $randomString(100) }}",
+              "schoolReports": "{{ $randomString(75) }}"
+            }
+            mediaFiles: [
+              { "type": "video", "duration": "{{ $randomInt(30, 300) }}" },
+              { "type": "audio", "duration": "{{ $randomInt(10, 180) }}" },
+              { "type": "image", "count": "{{ $randomInt(1, 10) }}" }
+            ]
+          capture:
+            - json: "$.id"
+              as: "stressAssessmentId"
+      # Report generation stress
+      - post:
+          url: "/api/v1/collaboration/assessments/{{ stressAssessmentId }}/report"
+          name: "Generate Assessment Report Stress"
+          json:
+            format: "comprehensive_pdf"
+            sections: ["overview", "detailed_analysis", "recommendations", "charts"]
+            includeMedia: true
+      # Assessment data retrieval stress
+      - get:
+          url: "/api/v1/collaboration/assessments/{{ stressAssessmentId }}"
+          name: "Get Assessment Data Stress"
+          qs:
+            includeMedia: true
+            includeReports: true
+
+  - name: "Project API Stress Test"
+    weight: 25
+    flow:
+      - function: "setAuthToken"
+      # Project creation with complex data
+      - post:
+          url: "/api/v1/collaboration/projects"
+          name: "Create Complex Project"
+          json:
+            name: "Intervention Project {{ $randomString() }}"
+            assessmentId: "{{ $randomInt(1, 500) }}"
+            organizationId: "{{ organizationId }}"
+            projectType: "{{ ['behavioral_intervention', 'skill_development', 'support_plan'][randomInt(0, 2)] }}"
+            objectives: [
+              "objective_{{ $randomInt(1, 10) }}",
+              "goal_{{ $randomInt(1, 10) }}"
+            ]
+            timeline: {
+              "startDate": "{{ new Date().toISOString() }}",
+              "duration": "{{ $randomInt(1, 12) }}_months"
+            }
+          capture:
+            - json: "$.id"
+              as: "stressProjectId"
+      # Rapid milestone creation
+      - loop:
+          - post:
+              url: "/api/v1/collaboration/projects/{{ stressProjectId }}/milestones"
+              name: "Rapid Milestone Creation"
+              json:
+                title: "Milestone {{ $randomInt(1, 20) }}"
+                dueDate: "{{ $randomFutureDate() }}"
+                priority: "{{ ['low', 'medium', 'high'][randomInt(0, 2)] }}"
+          count: "{{ $randomInt(1, 5) }}"
+      # Project workspace operations
+      - post:
+          url: "/api/v1/collaboration/projects/{{ stressProjectId }}/workspace/documents"
+          name: "Add Workspace Document"
+          json:
+            title: "Document {{ $randomString() }}"
+            type: "progress_report"
+            content: "{{ $randomString(200) }}"
+
+  - name: "Contract API Stress Test"
+    weight: 25
+    flow:
+      - function: "setAuthToken"
+      # Contract creation with complex terms
+      - post:
+          url: "/api/v1/collaboration/contracts"
+          name: "Create Complex Contract"
+          json:
+            projectId: "{{ $randomInt(1, 300) }}"
+            templateType: "{{ ['standard', 'premium', 'custom'][randomInt(0, 2)] }}"
+            terms: {
+              "duration": "{{ $randomInt(3, 18) }}_months",
+              "sessionsPerWeek": "{{ $randomInt(1, 5) }}",
+              "budget": "{{ $randomInt(5000, 100000) }}",
+              "paymentSchedule": "{{ ['monthly', 'quarterly', 'upfront'][randomInt(0, 2)] }}",
+              "cancellationPolicy": "{{ ['30_days', '60_days', '90_days'][randomInt(0, 2)] }}"
+            }
+            parties: [
+              { "role": "client", "organizationId": "{{ organizationId }}" },
+              { "role": "professional", "professionalId": "{{ professionalId }}" }
+            ]
+          capture:
+            - json: "$.id"
+              as: "stressContractId"
+      # Digital signature workflow stress
+      - post:
+          url: "/api/v1/collaboration/contracts/{{ stressContractId }}/signatures"
+          name: "Digital Signature Stress"
+          json:
+            signerRole: "{{ ['client', 'professional', 'witness'][randomInt(0, 2)] }}"
+            signatureType: "digital"
+            timestamp: "{{ new Date().toISOString() }}"
+      # Contract modification stress
+      - put:
+          url: "/api/v1/collaboration/contracts/{{ stressContractId }}"
+          name: "Contract Modification Stress"
+          json:
+            status: "{{ ['draft', 'pending_signature', 'active', 'completed'][randomInt(0, 3)] }}"
+            lastModified: "{{ new Date().toISOString() }}"
+
+before:
+  flow:
+    - function: "setupTestEnvironment"
+    - log: "Starting API stress testing for collaboration endpoints..."
+
+after:
+  flow:
+    - function: "cleanupTestEnvironment"
+    - log: "API stress testing completed"

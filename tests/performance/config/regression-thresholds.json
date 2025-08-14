@@ -1,0 +1,127 @@
+{
+  "thresholds": {
+    "api": {
+      "api_response_time": {
+        "value": 15,
+        "unit": "%",
+        "description": "Percentage increase in API response time that triggers alert"
+      },
+      "api_throughput": {
+        "value": -10,
+        "unit": "%",
+        "description": "Percentage decrease in API throughput that triggers alert"
+      },
+      "database_query_time": {
+        "value": 20,
+        "unit": "%",
+        "description": "Percentage increase in database query time that triggers alert"
+      }
+    },
+    "frontend": {
+      "page_load_time": {
+        "value": 10,
+        "unit": "%",
+        "description": "Percentage increase in page load time that triggers alert"
+      },
+      "first_contentful_paint": {
+        "value": 15,
+        "unit": "%",
+        "description": "Percentage increase in FCP that triggers alert"
+      },
+      "largest_contentful_paint": {
+        "value": 15,
+        "unit": "%",
+        "description": "Percentage increase in LCP that triggers alert"
+      },
+      "time_to_interactive": {
+        "value": 20,
+        "unit": "%",
+        "description": "Percentage increase in TTI that triggers alert"
+      },
+      "cumulative_layout_shift": {
+        "value": 25,
+        "unit": "%",
+        "description": "Percentage increase in CLS that triggers alert"
+      }
+    },
+    "resources": {
+      "memory_usage": {
+        "value": 20,
+        "unit": "%",
+        "description": "Percentage increase in memory usage that triggers alert"
+      },
+      "bundle_size": {
+        "value": 5,
+        "unit": "%",
+        "description": "Percentage increase in bundle size that triggers alert"
+      },
+      "network_requests": {
+        "value": 10,
+        "unit": "%",
+        "description": "Percentage increase in network requests that triggers alert"
+      }
+    },
+    "interactivity": {
+      "search_response_time": {
+        "value": 25,
+        "unit": "%",
+        "description": "Percentage increase in search response time that triggers alert"
+      },
+      "form_submission_time": {
+        "value": 30,
+        "unit": "%",
+        "description": "Percentage increase in form submission time that triggers alert"
+      },
+      "navigation_time": {
+        "value": 20,
+        "unit": "%",
+        "description": "Percentage increase in navigation time that triggers alert"
+      }
+    }
+  },
+  "severity": {
+    "levels": {
+      "low": {
+        "multiplier": 1.0,
+        "description": "Within threshold range"
+      },
+      "medium": {
+        "multiplier": 1.5,
+        "description": "1.5x threshold exceeded"
+      },
+      "high": {
+        "multiplier": 2.0,
+        "description": "2x threshold exceeded"
+      },
+      "critical": {
+        "multiplier": 3.0,
+        "description": "3x threshold exceeded"
+      }
+    },
+    "improvementThreshold": {
+      "value": -5,
+      "unit": "%",
+      "description": "Minimum improvement percentage to report as improvement"
+    }
+  },
+  "environments": {
+    "test": {
+      "toleranceMultiplier": 1.0,
+      "description": "Standard thresholds for test environment"
+    },
+    "staging": {
+      "toleranceMultiplier": 1.2,
+      "description": "20% more tolerance for staging environment"
+    },
+    "production": {
+      "toleranceMultiplier": 0.8,
+      "description": "20% stricter thresholds for production"
+    }
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "lastUpdated": "2024-01-15T00:00:00Z",
+    "description": "Regression detection thresholds and severity levels",
+    "maintainer": "Performance Team"
+  }
+}

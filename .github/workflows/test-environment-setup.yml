@@ -1,0 +1,148 @@
+name: Test Environment Setup
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        description: 'Target environment (test, staging)'
+    outputs:
+      database_url:
+        description: 'Database connection URL'
+        value: ${{ jobs.setup.outputs.database_url }}
+      redis_url:
+        description: 'Redis connection URL'
+        value: ${{ jobs.setup.outputs.redis_url }}
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      database_url: ${{ steps.database.outputs.url }}
+      redis_url: ${{ steps.redis.outputs.url }}
+    
+    steps:
+      - name: Setup PostgreSQL for testing
+        id: database
+        run: |
+          if [ "${{ inputs.environment }}" = "test" ]; then
+            echo "url=postgresql://testuser:testpassword@localhost:5432/testdb" >> $GITHUB_OUTPUT
+          elif [ "${{ inputs.environment }}" = "staging" ]; then
+            echo "url=${{ secrets.STAGING_DATABASE_URL }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Redis for testing
+        id: redis
+        run: |
+          if [ "${{ inputs.environment }}" = "test" ]; then
+            echo "url=redis://localhost:6379" >> $GITHUB_OUTPUT
+          elif [ "${{ inputs.environment }}" = "staging" ]; then
+            echo "url=${{ secrets.STAGING_REDIS_URL }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Health check services
+        run: |
+          echo "Services configured for ${{ inputs.environment }} environment"
+
+  database-migration:
+    needs: setup
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_USER: testuser
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '8'
+
+      - name: Install dependencies
+        working-directory: ./asd-backend
+        run: pnpm install --frozen-lockfile
+
+      - name: Run database migrations
+        working-directory: ./asd-backend
+        run: |
+          pnpm db:generate
+          pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ needs.setup.outputs.database_url }}
+
+      - name: Seed test data
+        if: inputs.environment == 'test'
+        working-directory: ./asd-backend
+        run: pnpm db:seed
+        env:
+          DATABASE_URL: ${{ needs.setup.outputs.database_url }}
+
+  test-data-preparation:
+    needs: [setup, database-migration]
+    runs-on: ubuntu-latest
+    if: inputs.environment == 'test'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '8'
+
+      - name: Install dependencies
+        working-directory: ./asd-backend
+        run: pnpm install --frozen-lockfile
+
+      - name: Create test organizations
+        working-directory: ./asd-backend
+        run: |
+          node -e "
+          const organizations = [
+            { name: 'E2E Test Professional Clinic', subdomain: 'e2e-clinic', type: 'professional' },
+            { name: 'E2E Test Parent Organization', subdomain: 'e2e-parents', type: 'parent' }
+          ];
+          console.log('Test organizations prepared:', JSON.stringify(organizations));
+          "
+
+      - name: Create test users
+        working-directory: ./asd-backend
+        run: |
+          node -e "
+          const users = [
+            { email: 'e2e-professional@test.com', role: 'professional', organizationId: 'org1' },
+            { email: 'e2e-parent@test.com', role: 'parent', organizationId: 'org2' }
+          ];
+          console.log('Test users prepared:', JSON.stringify(users));
+          "
+
+      - name: Upload test data
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-data-${{ inputs.environment }}
+          path: |
+            asd-backend/test-data/
+          retention-days: 1

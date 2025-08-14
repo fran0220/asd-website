@@ -1,0 +1,218 @@
+config:
+  target: 'http://localhost:3000'
+  phases:
+    # Consultation booking rush (morning hours simulation)
+    - duration: 180
+      arrivalRate: 30
+      rampTo: 80
+      name: "Morning consultation booking rush"
+    # Assessment completion peak (afternoon simulation)
+    - duration: 240
+      arrivalRate: 60
+      name: "Assessment completion peak"
+    # Project generation surge (end of day)
+    - duration: 120
+      arrivalRate: 40
+      name: "Project generation surge"
+    # Contract signing wave (business hours end)
+    - duration: 90
+      arrivalRate: 25
+      name: "Contract signing wave"
+  processor: './artillery-processor.js'
+  engines:
+    http:
+      timeout: 30000
+      pool: 200
+
+scenarios:
+  - name: "Complete Consultation Lifecycle"
+    weight: 35
+    flow:
+      - function: "setAuthToken"
+      # 1. Book consultation
+      - post:
+          url: "/api/v1/collaboration/consultations"
+          name: "Book Consultation"
+          json:
+            title: "Client Consultation - {{ $randomString() }}"
+            description: "Full assessment and support planning"
+            organizationId: "{{ organizationId }}"
+            professionalId: "{{ professionalId }}"
+            clientId: "client_{{ $randomInt(1, 1000) }}"
+            scheduledAt: "{{ $randomFutureDate() }}"
+            type: "comprehensive"
+            priority: "{{ ['normal', 'high', 'urgent'][randomInt(0, 2)] }}"
+          capture:
+            - json: "$.id"
+              as: "consultationId"
+      # 2. Update consultation status
+      - think: 2
+      - put:
+          url: "/api/v1/collaboration/consultations/{{ consultationId }}"
+          name: "Start Consultation"
+          json:
+            status: "in_progress"
+            startedAt: "{{ new Date().toISOString() }}"
+      # 3. Create assessment during consultation
+      - post:
+          url: "/api/v1/collaboration/assessments"
+          name: "Create Assessment"
+          json:
+            consultationId: "{{ consultationId }}"
+            templateType: "comprehensive"
+            clientAge: "{{ $randomInt(5, 65) }}"
+            assessmentType: "initial"
+            priority: "normal"
+          capture:
+            - json: "$.id"
+              as: "assessmentId"
+      # 4. Complete consultation
+      - think: 5
+      - put:
+          url: "/api/v1/collaboration/consultations/{{ consultationId }}"
+          name: "Complete Consultation"
+          json:
+            status: "completed"
+            completedAt: "{{ new Date().toISOString() }}"
+            outcomes: ["assessment_created", "project_recommended"]
+
+  - name: "Assessment → Project → Contract Flow"
+    weight: 30
+    flow:
+      - function: "setAuthToken"
+      # 1. Complete assessment
+      - post:
+          url: "/api/v1/collaboration/assessments/{{ $randomInt(1, 500) }}/complete"
+          name: "Complete Assessment"
+          json:
+            results: {
+              "recommendedSupport": "behavioral_intervention",
+              "riskLevel": "{{ ['low', 'medium', 'high'][randomInt(0, 2)] }}",
+              "priority": "{{ ['normal', 'high', 'urgent'][randomInt(0, 2)] }}"
+            }
+          capture:
+            - json: "$.projectRecommendation.id"
+              as: "recommendedProjectId"
+      # 2. Generate project from assessment
+      - post:
+          url: "/api/v1/collaboration/projects"
+          name: "Generate Project"
+          json:
+            name: "Support Plan - {{ $randomString() }}"
+            assessmentId: "{{ $randomInt(1, 500) }}"
+            organizationId: "{{ organizationId }}"
+            type: "intervention_plan"
+            duration: "6_months"
+            objectives: ["behavior_improvement", "skill_development"]
+          capture:
+            - json: "$.id"
+              as: "projectId"
+      # 3. Create project contract
+      - post:
+          url: "/api/v1/collaboration/contracts"
+          name: "Create Project Contract"
+          json:
+            projectId: "{{ projectId }}"
+            templateType: "intervention_contract"
+            terms: {
+              "duration": "6 months",
+              "sessionsPerWeek": "{{ $randomInt(1, 4) }}",
+              "budget": "{{ $randomInt(10000, 50000) }}",
+              "goals": ["measurable_improvement", "skill_acquisition"]
+            }
+          capture:
+            - json: "$.id"
+              as: "contractId"
+      # 4. Sign contract
+      - post:
+          url: "/api/v1/collaboration/contracts/{{ contractId }}/sign"
+          name: "Sign Contract"
+          json:
+            signerRole: "professional"
+            timestamp: "{{ new Date().toISOString() }}"
+
+  - name: "High-Volume Data Processing"
+    weight: 20
+    flow:
+      - function: "setAuthToken"
+      # Bulk consultation retrieval
+      - get:
+          url: "/api/v1/collaboration/consultations"
+          name: "Bulk Consultation Retrieval"
+          qs:
+            limit: 100
+            includeAssessments: true
+            includeProjects: true
+            sortBy: "scheduledAt"
+            status: "all"
+      # Complex assessment queries
+      - get:
+          url: "/api/v1/collaboration/assessments"
+          name: "Complex Assessment Query"
+          qs:
+            limit: 50
+            includeReports: true
+            includeMedia: true
+            filterBy: "completed"
+            organizationId: "{{ organizationId }}"
+      # Project analytics
+      - get:
+          url: "/api/v1/collaboration/projects/analytics"
+          name: "Project Analytics"
+          qs:
+            timeRange: "last_3_months"
+            groupBy: "month"
+            metrics: "completion_rate,success_rate,average_duration"
+      # Contract reporting
+      - get:
+          url: "/api/v1/collaboration/contracts/reports"
+          name: "Contract Reporting"
+          qs:
+            status: "active"
+            includeFinancials: true
+            organizationId: "{{ organizationId }}"
+
+  - name: "Concurrent Collaboration Operations"
+    weight: 15
+    flow:
+      - function: "setAuthToken"
+      # Multiple rapid updates
+      - put:
+          url: "/api/v1/collaboration/consultations/{{ $randomInt(1, 200) }}"
+          name: "Rapid Consultation Update 1"
+          json:
+            notes: "Progress update {{ $randomString() }}"
+            lastModified: "{{ new Date().toISOString() }}"
+      - put:
+          url: "/api/v1/collaboration/consultations/{{ $randomInt(1, 200) }}"
+          name: "Rapid Consultation Update 2"
+          json:
+            status: "in_progress"
+            lastModified: "{{ new Date().toISOString() }}"
+      # Concurrent assessment operations
+      - post:
+          url: "/api/v1/collaboration/assessments/{{ $randomInt(1, 300) }}/notes"
+          name: "Add Assessment Note"
+          json:
+            note: "Progress observation: {{ $randomString() }}"
+            timestamp: "{{ new Date().toISOString() }}"
+            type: "observation"
+      # Project milestone updates
+      - post:
+          url: "/api/v1/collaboration/projects/{{ $randomInt(1, 150) }}/milestones"
+          name: "Create Milestone"
+          json:
+            title: "Milestone {{ $randomInt(1, 10) }}"
+            description: "Automated milestone creation"
+            dueDate: "{{ $randomFutureDate() }}"
+            priority: "{{ ['low', 'medium', 'high'][randomInt(0, 2)] }}"
+
+before:
+  flow:
+    - function: "setupTestEnvironment"
+    - log: "Starting consultation workflow load testing..."
+
+after:
+  flow:
+    - function: "cleanupTestEnvironment"
+    - log: "Consultation workflow load testing completed"

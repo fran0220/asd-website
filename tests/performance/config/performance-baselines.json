@@ -1,0 +1,152 @@
+{
+  "api": {
+    "endpoints": [
+      {
+        "endpoint": "/api/v1/auth/session",
+        "maxResponseTime": 200,
+        "p95ResponseTime": 150,
+        "minThroughput": 100,
+        "description": "Session validation endpoint"
+      },
+      {
+        "endpoint": "/api/v1/collaboration/consultations",
+        "maxResponseTime": 500,
+        "p95ResponseTime": 350,
+        "minThroughput": 50,
+        "description": "Consultation listing and creation"
+      },
+      {
+        "endpoint": "/api/v1/collaboration/assessments",
+        "maxResponseTime": 800,
+        "p95ResponseTime": 600,
+        "minThroughput": 30,
+        "description": "Assessment creation and processing"
+      },
+      {
+        "endpoint": "/api/v1/collaboration/projects",
+        "maxResponseTime": 400,
+        "p95ResponseTime": 300,
+        "minThroughput": 40,
+        "description": "Project management operations"
+      },
+      {
+        "endpoint": "/api/v1/collaboration/contracts",
+        "maxResponseTime": 600,
+        "p95ResponseTime": 450,
+        "minThroughput": 25,
+        "description": "Contract generation and signing"
+      }
+    ],
+    "databaseQueries": {
+      "analyticsMaxTime": 1000,
+      "dashboardMaxTime": 800,
+      "complexJoinMaxTime": 1200,
+      "searchMaxTime": 300
+    },
+    "highLoadBudgets": {
+      "maxTotalTime": 5000,
+      "minThroughput": 10,
+      "maxConcurrentRequests": 50
+    }
+  },
+  "frontend": {
+    "coreWebVitals": {
+      "firstContentfulPaint": {
+        "budget": 1500,
+        "threshold": 15,
+        "unit": "ms",
+        "description": "Time until first text/image paint"
+      },
+      "largestContentfulPaint": {
+        "budget": 2500,
+        "threshold": 15,
+        "unit": "ms",
+        "description": "Time until largest element paint"
+      },
+      "timeToInteractive": {
+        "budget": 2000,
+        "threshold": 20,
+        "unit": "ms",
+        "description": "Time until page fully interactive"
+      },
+      "cumulativeLayoutShift": {
+        "budget": 0.1,
+        "threshold": 25,
+        "unit": "score",
+        "description": "Visual stability metric"
+      }
+    },
+    "loadTimes": {
+      "pageLoad": {
+        "budget": 3000,
+        "threshold": 10,
+        "unit": "ms",
+        "description": "Complete page load time"
+      },
+      "navigation": {
+        "budget": 800,
+        "threshold": 20,
+        "unit": "ms",
+        "description": "Client-side navigation time"
+      }
+    },
+    "interactivity": {
+      "searchResponse": {
+        "budget": 500,
+        "threshold": 25,
+        "unit": "ms",
+        "description": "Search results response time"
+      },
+      "formSubmission": {
+        "budget": 1000,
+        "threshold": 30,
+        "unit": "ms",
+        "description": "Form submission processing time"
+      }
+    }
+  },
+  "resources": {
+    "memory": {
+      "usage": {
+        "budget": 100,
+        "threshold": 20,
+        "unit": "MB",
+        "description": "Peak memory usage"
+      }
+    },
+    "network": {
+      "bundleSize": {
+        "budget": 1024,
+        "threshold": 5,
+        "unit": "KB",
+        "description": "JavaScript bundle size"
+      },
+      "requestCount": {
+        "budget": 50,
+        "threshold": 10,
+        "unit": "count",
+        "description": "Number of network requests"
+      }
+    }
+  },
+  "environments": {
+    "test": {
+      "multiplier": 1.0,
+      "description": "Test environment baseline"
+    },
+    "staging": {
+      "multiplier": 1.1,
+      "description": "Staging environment with 10% tolerance"
+    },
+    "production": {
+      "multiplier": 0.9,
+      "description": "Production with stricter requirements"
+    }
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "lastUpdated": "2024-01-15T00:00:00Z",
+    "description": "Performance baselines and budgets for E2E testing",
+    "maintainer": "Performance Team"
+  }
+}

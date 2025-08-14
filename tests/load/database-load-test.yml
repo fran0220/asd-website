@@ -1,0 +1,100 @@
+config:
+  target: 'http://localhost:3000'
+  phases:
+    # Database connection stress test
+    - duration: 60
+      arrivalRate: 20
+      name: "Database connection stress test"
+    # High-volume consultation data test
+    - duration: 180
+      arrivalRate: 75
+      name: "High consultation volume test"
+    # Complex query load test
+    - duration: 120
+      arrivalRate: 50
+      name: "Complex query load test"
+  processor: './artillery-processor.js'
+  engines:
+    http:
+      timeout: 15000
+      pool: 100
+
+scenarios:
+  - name: "Database Heavy Operations"
+    weight: 50
+    flow:
+      - function: "setAuthToken"
+      - function: "simulateDatabaseLoad"
+      # Complex consultation queries with joins
+      - get:
+          url: "/api/v1/collaboration/consultations"
+          name: "Complex Consultation Query"
+          qs:
+            limit: "{{ queryParams.limit }}"
+            offset: "{{ queryParams.offset }}"
+            sortBy: "{{ queryParams.sortBy }}"
+            includeAssessments: true
+            includeProjects: true
+            includeContracts: true
+      # Assessment data with media processing
+      - post:
+          url: "/api/v1/collaboration/assessments"
+          name: "Create Assessment with Media"
+          json:
+            consultationId: "{{ $randomInt(1, 1000) }}"
+            templateType: "comprehensive"
+            mediaFiles: 
+              - type: "image"
+                size: "{{ $randomInt(1024, 10240) }}"
+              - type: "video"
+                size: "{{ $randomInt(10240, 102400) }}"
+      # Large report generation
+      - post:
+          url: "/api/v1/collaboration/assessments/{{ $randomInt(1, 500) }}/report"
+          name: "Generate Large Report"
+          json:
+            format: "comprehensive_pdf"
+            includeMedia: true
+            includeCharts: true
+
+  - name: "Concurrent Data Modifications"
+    weight: 30
+    flow:
+      - function: "setAuthToken"
+      # Concurrent project updates
+      - put:
+          url: "/api/v1/collaboration/projects/{{ $randomInt(1, 200) }}"
+          name: "Concurrent Project Update"
+          json:
+            name: "Updated Project {{ $randomString() }}"
+            status: "{{ ['active', 'in_progress', 'completed'][randomInt(0, 2)] }}"
+            lastModified: "{{ $randomFutureDate() }}"
+      # Contract state changes
+      - put:
+          url: "/api/v1/collaboration/contracts/{{ $randomInt(1, 150) }}"
+          name: "Contract State Change"
+          json:
+            status: "{{ ['draft', 'pending', 'signed', 'executed'][randomInt(0, 3)] }}"
+            lastUpdated: "{{ $randomFutureDate() }}"
+
+  - name: "Analytics and Reporting Queries"
+    weight: 20
+    flow:
+      - function: "setAuthToken"
+      # Heavy analytics queries
+      - get:
+          url: "/api/v1/collaboration/analytics/consultations"
+          name: "Consultation Analytics"
+          qs:
+            startDate: "2024-01-01"
+            endDate: "{{ new Date().toISOString().split('T')[0] }}"
+            groupBy: "month"
+            metrics: "count,duration,success_rate"
+      # Resource utilization reports
+      - get:
+          url: "/api/v1/collaboration/analytics/performance"
+          name: "Performance Analytics"
+          qs:
+            period: "last_30_days"
+            includeMemory: true
+            includeDatabase: true
